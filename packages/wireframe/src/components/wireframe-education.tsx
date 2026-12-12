@@ -70,25 +70,24 @@ export function WireframeEducation({ education, recommendations }: Props) {
               className={`wf-sketch wf-quote wf-reveal d${Math.min(i + 2, 3)}`}
               style={{ background: "var(--wf-paper-2)", padding: "30px 34px", position: "relative" }}
             >
-              <svg
+              <div
                 aria-hidden="true"
-                viewBox="0 0 32 24"
-                width={28}
-                height={22}
+                className="wf-h"
                 style={{
+                  fontSize: 74,
                   color: "var(--wf-accent)",
+                  lineHeight: 1,
                   position: "absolute",
-                  top: 24,
-                  left: 20,
+                  top: 8,
+                  left: 18,
+                  padding: "0 6px",
                   opacity: 0.5,
                   pointerEvents: "none",
+                  userSelect: "none",
                 }}
               >
-                <path
-                  fill="currentColor"
-                  d="M12.5 2.5C7.2 5.4 3.8 10.6 3.8 15.8c0 3.4 2.4 5.7 5.5 5.7 2.8 0 4.9-2.1 4.9-4.7 0-2.5-1.9-4.3-4.3-4.3-1 0-1.9.3-2.5.8.7-3.4 2.8-6.4 6.2-8.6L12.5 2.5zm14.5 0c-5.3 2.9-8.7 8.1-8.7 13.3 0 3.4 2.4 5.7 5.5 5.7 2.8 0 4.9-2.1 4.9-4.7 0-2.5-1.9-4.3-4.3-4.3-1 0-1.9.3-2.5.8.7-3.4 2.8-6.4 6.2-8.6L27 2.5z"
-                />
-              </svg>
+                &ldquo;
+              </div>
               <p
                 className="wf-m"
                 style={{
