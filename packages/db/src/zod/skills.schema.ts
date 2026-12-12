@@ -10,6 +10,7 @@ export const skillsInsertSchema = createInsertSchema(TbSkills, {
   isActive: z.boolean().default(true),
   logoUrl: z.string().url("Please Select Logo"),
   category: z.enum(skillCategoryEnum.enumValues),
+  sortOrder: z.number().int().optional(),
 });
 
 export const skillsFormSchema = skillsInsertSchema.omit({ userId: true });

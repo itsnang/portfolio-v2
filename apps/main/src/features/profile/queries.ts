@@ -13,6 +13,7 @@ export const getProfile = cache(async () => {
       with: {
         skills: {
           where: (skill, { eq, and, isNull }) => and(eq(skill.isActive, true), isNull(skill.deletedAt)),
+          orderBy: (skill, { asc }) => [asc(skill.sortOrder), asc(skill.createdAt)],
         },
         experience: {
           where: (experience, { eq, and, isNull }) =>

@@ -41,3 +41,15 @@ export const deleteSkillAction = adminAction("Failed to delete skill", async ({ 
   if (!deleted) throw new ActionError("Skill not found");
   return { data: undefined, message: "Skill deleted", dashboardPath, refresh };
 });
+
+export const reorderSkillsAction = adminAction(
+  "Failed to reorder skills",
+  async ({ profile }, items: { id: string; sortOrder: number }[]) => {
+    await Promise.all(
+      items.map(({ id, sortOrder }) =>
+        db.update(TbSkills).set({ sortOrder }).where(ownSkill(id, profile.id))
+      )
+    );
+    return { data: undefined, message: "Skills reordered", dashboardPath, refresh };
+  }
+);

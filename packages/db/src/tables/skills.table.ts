@@ -8,6 +8,7 @@ export const skillCategoryEnum = column.enum("skill_category", [
   "Backend",
   "Mobile",
   "Database",
+  "Infrastructure",
   "Tools",
 ]);
 
@@ -22,6 +23,7 @@ export const TbSkills = table("skills", {
   name: column.text("name").notNull(),
   logoUrl: column.text("logo_url").notNull(),
   category: skillCategoryEnum("category").notNull().default("Tools"),
+  sortOrder: column.int("sort_order"),
   createdAt: column.createdAt,
   updatedAt: column.updatedAt,
   deletedAt: column.deletedAt,
