@@ -1,1 +1,1 @@
-export { NotFoundPage as default } from "@portfolio/ui/not-found-page";
+export { WireframeNotFound as default } from "@portfolio/wireframe/wireframe-not-found";
