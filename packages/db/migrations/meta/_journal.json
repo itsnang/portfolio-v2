@@ -8,6 +8,13 @@
       "when": 1794664434758,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797042135913,
+      "tag": "0001_add_skill_infrastructure_and_sort_order",
+      "breakpoints": true
     }
   ]
 }

@@ -103,7 +103,9 @@ export function WireframeGallery({ images }: Props) {
   };
 
   const shapes = images.map((_, i) => ratios[i] ?? FALLBACK_RATIO);
-  const totalWidth = shapes.reduce((sum, ratio) => sum + ratio, 0) * box.rowHeight;
+  const totalWidth =
+    shapes.reduce((sum, ratio) => sum + ratio, 0) * box.rowHeight +
+    Math.max(0, images.length - 1) * box.gap;
   const rowCount = Math.min(images.length, Math.max(1, Math.round(totalWidth / box.width)));
   const rows = balanceRows(shapes, rowCount);
 
@@ -130,8 +132,14 @@ export function WireframeGallery({ images }: Props) {
         {rows.map((row) => {
           const rowRatio = row.reduce((sum, i) => sum + shapes[i], 0);
           const gaps = (row.length - 1) * box.gap;
-          // Stops a short row (one or two photos) from growing taller than MAX_ROW_STRETCH allows.
-          const maxWidth = rowRatio * box.rowHeight * MAX_ROW_STRETCH + gaps;
+          // Stops a short row (one or two photos) from growing taller than MAX_ROW_STRETCH allows
+          // on wide screens; on narrow screens a single photo fills the column cleanly.
+          const maxWidth =
+            box.width > 540 ? rowRatio * box.rowHeight * MAX_ROW_STRETCH + gaps : undefined;
+          const sizes =
+            row.length === 1
+              ? "(max-width: 640px) 100vw, (max-width: 1080px) 50vw, 600px"
+              : "(max-width: 640px) 50vw, (max-width: 1080px) 35vw, 400px";
           return (
             <div key={row[0]} className="wf-gallery-row" style={{ maxWidth }}>
               {row.map((i) => (
@@ -144,7 +152,7 @@ export function WireframeGallery({ images }: Props) {
                     src={images[i]}
                     alt={`Gallery ${i + 1}`}
                     fill
-                    sizes="(max-width: 640px) 50vw, (max-width: 1080px) 35vw, 400px"
+                    sizes={sizes}
                     // Next fires this for a photo already loaded before hydration too.
                     onLoad={(event) => record(i, event.currentTarget)}
                   />

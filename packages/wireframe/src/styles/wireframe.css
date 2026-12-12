@@ -758,8 +758,8 @@
     grid-template-columns: 1fr !important;
   }
   .wf-gallery-grid {
-    --wf-row: 190px;
-    gap: 10px;
+    --wf-row: 300px;
+    gap: 12px;
   }
   .wf-note,
   .wf-ann-arrow {
@@ -775,6 +775,13 @@
   }
   .contact-strip {
     margin-bottom: 22px;
+  }
+}
+
+@media (max-width: 480px) {
+  .wf-gallery-grid {
+    --wf-row: 260px;
+    gap: 10px;
   }
 }
 
