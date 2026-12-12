@@ -1,14 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
 interface Props {
   images: string[];
 }
 
-// Until a photo loads its shape is unknown, so it takes a common camera shape.
-const FALLBACK_RATIO = 4 / 3;
+// Until a photo loads its shape is unknown; square stays close to both portrait and landscape.
+const FALLBACK_RATIO = 1;
 // Very tall or very wide photos are cropped a little so no row turns into a sliver.
 const MIN_RATIO = 0.6;
 const MAX_RATIO = 2;
@@ -69,16 +69,24 @@ function balanceRows(ratios: number[], rows: number): number[][] {
  */
 export function WireframeGallery({ images }: Props) {
   const gridRef = useRef<HTMLDivElement>(null);
+  const lastWidthRef = useRef<number>(0);
+  const ratiosRef = useRef<Record<string, number>>({});
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [box, setBox] = useState<Box>(INITIAL_BOX);
-  const [ratios, setRatios] = useState<Record<number, number>>({});
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const [nearView, setNearView] = useState(false);
 
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
     const measure = () => {
+      const width = grid.clientWidth;
+      // Ignore height-only resizes so loading photos never triggers a style/layout flush.
+      if (width === lastWidthRef.current) return;
+      lastWidthRef.current = width;
       const style = getComputedStyle(grid);
       const next: Box = {
-        width: grid.clientWidth,
+        width,
         rowHeight: parseFloat(style.getPropertyValue("--wf-row")) || INITIAL_BOX.rowHeight,
         gap: parseFloat(style.rowGap) || 0,
       };
@@ -94,15 +102,62 @@ export function WireframeGallery({ images }: Props) {
     return () => observer.disconnect();
   }, []);
 
+  // Start loading all gallery images well before the user scrolls into the section
+  // so rows are already balanced and decoded before they enter the viewport.
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || nearView) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNearView(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "800px 0px" }
+    );
+    io.observe(grid);
+    return () => io.disconnect();
+  }, [nearView]);
+
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+    };
+  }, []);
+
   if (images.length === 0) return null;
 
-  const record = (index: number, img: HTMLImageElement) => {
-    if (!img.naturalWidth || !img.naturalHeight) return;
-    const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, img.naturalWidth / img.naturalHeight));
-    setRatios((prev) => (prev[index] === ratio ? prev : { ...prev, [index]: ratio }));
+  const commitRatio = (src: string, ratio: number) => {
+    if (ratiosRef.current[src] === ratio) return;
+    ratiosRef.current[src] = ratio;
+
+    const allLoaded = images.every((url) => ratiosRef.current[url] !== undefined);
+    if (allLoaded) {
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      setRatios({ ...ratiosRef.current });
+      return;
+    }
+
+    // Batch layout updates into one shift if a slow network delays the last photo.
+    if (!flushTimerRef.current) {
+      flushTimerRef.current = setTimeout(() => {
+        flushTimerRef.current = null;
+        setRatios({ ...ratiosRef.current });
+      }, 1200);
+    }
   };
 
-  const shapes = images.map((_, i) => ratios[i] ?? FALLBACK_RATIO);
+  const record = (src: string, img: HTMLImageElement) => {
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, img.naturalWidth / img.naturalHeight));
+    commitRatio(src, ratio);
+  };
+
+  const shapes = images.map((src) => ratios[src] ?? FALLBACK_RATIO);
   const totalWidth =
     shapes.reduce((sum, ratio) => sum + ratio, 0) * box.rowHeight +
     Math.max(0, images.length - 1) * box.gap;
@@ -128,7 +183,7 @@ export function WireframeGallery({ images }: Props) {
           // moments
         </span>
       </div>
-      <div ref={gridRef} className="wf-reveal wf-gallery-grid">
+      <div ref={gridRef} className="wf-gallery-grid">
         {rows.map((row) => {
           const rowRatio = row.reduce((sum, i) => sum + shapes[i], 0);
           const gaps = (row.length - 1) * box.gap;
@@ -136,15 +191,11 @@ export function WireframeGallery({ images }: Props) {
           // on wide screens; on narrow screens a single photo fills the column cleanly.
           const maxWidth =
             box.width > 540 ? rowRatio * box.rowHeight * MAX_ROW_STRETCH + gaps : undefined;
-          const sizes =
-            row.length === 1
-              ? "(max-width: 640px) 100vw, (max-width: 1080px) 50vw, 600px"
-              : "(max-width: 640px) 50vw, (max-width: 1080px) 35vw, 400px";
           return (
             <div key={row[0]} className="wf-gallery-row" style={{ maxWidth }}>
               {row.map((i) => (
                 <div
-                  key={i}
+                  key={images[i]}
                   className="wf-sketch wf-photo wf-gallery-item"
                   style={{ "--wf-ratio": shapes[i] } as CSSProperties}
                 >
@@ -152,9 +203,11 @@ export function WireframeGallery({ images }: Props) {
                     src={images[i]}
                     alt={`Gallery ${i + 1}`}
                     fill
-                    sizes={sizes}
+                    loading={nearView ? "eager" : "lazy"}
+                    sizes="(max-width: 640px) 100vw, (max-width: 1080px) 50vw, 450px"
                     // Next fires this for a photo already loaded before hydration too.
-                    onLoad={(event) => record(i, event.currentTarget)}
+                    onLoad={(event) => record(images[i], event.currentTarget)}
+                    onError={() => commitRatio(images[i], FALLBACK_RATIO)}
                   />
                 </div>
               ))}
