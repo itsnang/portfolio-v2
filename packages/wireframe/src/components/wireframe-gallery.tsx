@@ -14,6 +14,26 @@ const MIN_RATIO = 0.6;
 const MAX_RATIO = 2;
 // A row with only a few photos stops growing at this multiple of the target height.
 const MAX_ROW_STRETCH = 1.5;
+const RATIOS_STORAGE_KEY = "wf-gallery-ratios";
+
+function readCachedRatios(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(RATIOS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCachedRatios(ratios: Record<string, number>) {
+  try {
+    localStorage.setItem(RATIOS_STORAGE_KEY, JSON.stringify(ratios));
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
 
 interface Box {
   width: number;
@@ -73,12 +93,25 @@ export function WireframeGallery({ images }: Props) {
   const ratiosRef = useRef<Record<string, number>>({});
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [box, setBox] = useState<Box>(INITIAL_BOX);
+  const [measured, setMeasured] = useState(false);
   const [ratios, setRatios] = useState<Record<string, number>>({});
+  const [ratiosReady, setRatiosReady] = useState(false);
   const [nearView, setNearView] = useState(false);
 
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
+
+    // Restore cached photo ratios synchronously before paint so refreshes never jump.
+    const cached = readCachedRatios();
+    if (Object.keys(cached).length > 0) {
+      ratiosRef.current = { ...cached, ...ratiosRef.current };
+      setRatios({ ...ratiosRef.current });
+      if (images.every((url) => ratiosRef.current[url] !== undefined)) {
+        setRatiosReady(true);
+      }
+    }
+
     const measure = () => {
       const width = grid.clientWidth;
       // Ignore height-only resizes so loading photos never triggers a style/layout flush.
@@ -95,12 +128,13 @@ export function WireframeGallery({ images }: Props) {
           ? prev
           : next
       );
+      setMeasured(true);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
     return () => observer.disconnect();
-  }, []);
+  }, [images]);
 
   // Start loading all gallery images well before the user scrolls into the section
   // so rows are already balanced and decoded before they enter the viewport.
@@ -131,6 +165,7 @@ export function WireframeGallery({ images }: Props) {
   const commitRatio = (src: string, ratio: number) => {
     if (ratiosRef.current[src] === ratio) return;
     ratiosRef.current[src] = ratio;
+    writeCachedRatios(ratiosRef.current);
 
     const allLoaded = images.every((url) => ratiosRef.current[url] !== undefined);
     if (allLoaded) {
@@ -139,6 +174,7 @@ export function WireframeGallery({ images }: Props) {
         flushTimerRef.current = null;
       }
       setRatios({ ...ratiosRef.current });
+      setRatiosReady(true);
       return;
     }
 
@@ -147,6 +183,7 @@ export function WireframeGallery({ images }: Props) {
       flushTimerRef.current = setTimeout(() => {
         flushTimerRef.current = null;
         setRatios({ ...ratiosRef.current });
+        setRatiosReady(true);
       }, 1200);
     }
   };
@@ -157,6 +194,7 @@ export function WireframeGallery({ images }: Props) {
     commitRatio(src, ratio);
   };
 
+  const ready = measured && ratiosReady;
   const shapes = images.map((src) => ratios[src] ?? FALLBACK_RATIO);
   const totalWidth =
     shapes.reduce((sum, ratio) => sum + ratio, 0) * box.rowHeight +
@@ -183,7 +221,11 @@ export function WireframeGallery({ images }: Props) {
           // moments
         </span>
       </div>
-      <div ref={gridRef} className="wf-gallery-grid">
+      <div
+        ref={gridRef}
+        className="wf-gallery-grid"
+        style={{ opacity: ready ? 1 : 0, transition: "opacity 0.2s ease" }}
+      >
         {rows.map((row) => {
           const rowRatio = row.reduce((sum, i) => sum + shapes[i], 0);
           const gaps = (row.length - 1) * box.gap;
